@@ -43,21 +43,28 @@ AegisFlow/
 └── docs/
 ```
 
-## 🚀 快速开始
+## 🚀 快速开始（Windows）
 
 > **授权前提**：仅用于已获得书面授权的安全评估。
+
+1. 安装并启动 [Docker Desktop](https://www.docker.com/products/docker-desktop/)（**Linux 容器**模式）
+2. 克隆/解压本项目，**双击 `deploy.bat`**
+3. 等待完成后浏览器自动打开 `http://localhost:8090`
+4. 粘贴终端里显示的 **API Key** → 输入目标 `scanme.nmap.org` → **启动扫描** → **查看报告**
+
+```powershell
+.\deploy.ps1                      # 部署并打开浏览器
+.\deploy.ps1 -ForceScannerBuild   # 强制重建扫描镜像
+```
+
+## 🚀 快速开始（Linux / macOS）
 
 ```bash
 chmod +x deploy.sh
 ./deploy.sh
 ```
 
-部署完成后：
-
-1. 打开 **扫描控制台** `http://localhost:8090`
-2. 输入 `.env` 中的 `AEGIS_SCAN_API_KEY`（若启用鉴权）
-3. 填写扫描目标 → **启动扫描**
-4. 任务完成后点击 **查看报告**
+打开 `http://localhost:8090`，输入 API Key，扫描后在任务卡片点击 **查看报告**。
 
 命令行扫描（可选）：
 

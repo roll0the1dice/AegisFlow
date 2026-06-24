@@ -26,6 +26,7 @@ main() {
     parse_args "$@"
     require_tools nmap nuclei
 
+    log_info "引擎版本      : ${AEGIS_ENGINE_REV:-unknown}"
     log_info "目标列表      : ${AEGIS_TARGETS}"
     log_info "扫描任务 ID   : ${AEGIS_SCAN_ID:-<未关联>}"
     log_info "产品归类名    : ${AEGIS_PRODUCT_NAME:-AegisFlow-Default-Product}"

@@ -6,6 +6,7 @@
 #
 # 用法：
 #   ./deploy.sh           一键部署（推荐）
+#   ./deploy.sh --rebuild-scanner  强制重建扫描镜像（代码更新后必跑）
 #   ./deploy.sh --reset   清除 scan-gateway 数据卷后重新部署
 #   ./deploy.sh --help
 #
@@ -31,8 +32,10 @@ warn() { printf "${C_Y}! %s${C_N}\n" "$*" >&2; }
 die()  { printf "${C_R}✗ %s${C_N}\n" "$*" >&2; exit 1; }
 
 RESET=0
+REBUILD_SCANNER=0
 case "${1:-}" in
     --reset) RESET=1 ;;
+    --rebuild-scanner) REBUILD_SCANNER=1 ;;
     --help|-h)
         sed -n '3,14p' "$0"; exit 0 ;;
     "") ;;
@@ -95,8 +98,8 @@ say "scan-gateway 已启动"
 step "第 3 步：构建扫描引擎镜像"
 IMAGE_NAME="$(env_get AEGIS_IMAGE_NAME)"; IMAGE_NAME="${IMAGE_NAME:-aegisflow/scanner-engine}"
 IMAGE_TAG="$(env_get AEGIS_IMAGE_TAG)"; IMAGE_TAG="${IMAGE_TAG:-latest}"
-if docker image inspect "${IMAGE_NAME}:${IMAGE_TAG}" >/dev/null 2>&1; then
-    say "镜像 ${IMAGE_NAME}:${IMAGE_TAG} 已存在，跳过（重建请 docker rmi 后重跑）"
+if docker image inspect "${IMAGE_NAME}:${IMAGE_TAG}" >/dev/null 2>&1 && (( ! REBUILD_SCANNER )); then
+    say "镜像 ${IMAGE_NAME}:${IMAGE_TAG} 已存在，跳过（代码更新后请 ./deploy.sh --rebuild-scanner）"
 else
     "${ROOT_DIR}/scripts/build-scanner.sh" || die "扫描镜像构建失败"
     say "镜像构建完成"

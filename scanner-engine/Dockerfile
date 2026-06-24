@@ -1,9 +1,11 @@
 # =============================================================================
 # AegisFlow 扫描引擎 (Ephemeral Scanner) — 容器构建蓝图
-# 构建时需: docker build --network=host （见 scripts/build-scanner.sh）
+# 构建: Linux/macOS scripts/build-scanner.sh | Windows scripts/build-scanner.ps1
 # =============================================================================
 
 FROM alpine:3.20
+
+ARG AEGIS_ENGINE_REV=3
 
 LABEL org.opencontainers.image.title="AegisFlow Scanner Engine"
 LABEL org.opencontainers.image.description="Ephemeral Nmap + Nuclei scanning pipeline for AegisFlow"
@@ -78,7 +80,8 @@ ENV HTTP_PROXY= HTTPS_PROXY= http_proxy= https_proxy=
 RUN mkdir -p /output /root/nuclei-templates
 VOLUME ["/output"]
 ENV AEGIS_OUTPUT_DIR=/output \
-    NUCLEI_TEMPLATES_DIR=/root/nuclei-templates
+    NUCLEI_TEMPLATES_DIR=/root/nuclei-templates \
+    AEGIS_ENGINE_REV=${AEGIS_ENGINE_REV}
 
 COPY lib/        /opt/aegisflow/lib/
 COPY entrypoint.sh /opt/aegisflow/entrypoint.sh

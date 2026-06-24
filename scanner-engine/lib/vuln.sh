@@ -86,10 +86,12 @@ stage_vuln() {
 
     # 合并各目标结果为统一的 nuclei_result.jsonl
     local merged="${AEGIS_RUN_DIR}/nuclei_result.jsonl"
+    local total=0
     if ls "${AEGIS_RUN_DIR}"/nuclei_result_*.jsonl >/dev/null 2>&1; then
         cat "${AEGIS_RUN_DIR}"/nuclei_result_*.jsonl > "$merged"
+        total="$(wc -l < "$merged" | tr -d ' ')"
+    elif [[ -f "$merged" ]]; then
+        total="$(wc -l < "$merged" | tr -d ' ')"
     fi
-    local total
-    total="$(grep -c '' "$merged" 2>/dev/null || echo 0)"
     log_info "原理扫描阶段产出: ${merged}（共 ${total} 条漏洞事件）"
 }

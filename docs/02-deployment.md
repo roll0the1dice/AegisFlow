@@ -13,11 +13,15 @@ chmod +x deploy.sh
 ./deploy.sh
 ```
 
-Windows：
+Windows（推荐双击 `deploy.bat`）：
 
 ```powershell
-.\deploy.bat
+.\deploy.ps1              # 或 deploy.bat
+.\deploy.ps1 -Reset
+.\deploy.ps1 -ForceScannerBuild
 ```
+
+需 **Docker Desktop**（Linux 容器）已启动。构建扫描镜像使用原生 `scripts/build-scanner.ps1`（无需 WSL/Git Bash）。
 
 脚本会：
 
