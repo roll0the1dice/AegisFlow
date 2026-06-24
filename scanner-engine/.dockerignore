@@ -1,0 +1,6 @@
+# 构建扫描引擎镜像时排除无关文件，保持镜像最小化
+.git
+.gitignore
+*.md
+Dockerfile*
+.dockerignore
