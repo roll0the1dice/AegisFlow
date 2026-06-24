@@ -183,6 +183,7 @@ services:
       AEGIS_DD_URL: ${AEGIS_DD_URL:-http://host.docker.internal:8080}
       AEGIS_DD_TOKEN: ${AEGIS_DD_TOKEN:-}
       AEGIS_PRODUCT_NAME: ${AEGIS_PRODUCT_NAME:-AegisFlow-Default-Product}
+      AEGIS_PRODUCT_TYPE_NAME: ${AEGIS_PRODUCT_TYPE_NAME:-Research and Development}
       AEGIS_SCAN_API_KEY: ${AEGIS_SCAN_API_KEY:-}
       AEGIS_IMAGE_NAME: ${AEGIS_IMAGE_NAME:-aegisflow/scanner-engine}
       AEGIS_IMAGE_TAG: ${AEGIS_IMAGE_TAG:-latest}

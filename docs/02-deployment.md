@@ -19,7 +19,13 @@ chmod +x deploy.sh
 .\deploy.bat            # 双击亦可，自动绕过 PowerShell 执行策略
 ```
 
-成功后按终端输出的提示，一行命令即可扫描：
+成功后**推荐在浏览器中发起扫描**：
+
+1. 打开 `http://localhost:8090`（扫描控制台，端口见 `.env` 的 `AEGIS_SCAN_PORT`）
+2. 输入 `.env` 中的 `AEGIS_SCAN_API_KEY`（若已启用鉴权）
+3. 填写目标 → **启动扫描** → 查看任务状态与日志 → 点击 **漏洞看板**
+
+命令行扫描（CI/CD 或高级用法，可选）：
 
 ```bash
 # Linux/macOS
@@ -170,7 +176,28 @@ docker images aegisflow/scanner-engine
    ```
    （同时 `DD_API_KEY` 可填同值以便记录。）
 
-完成后即可进入 Phase 5 执行扫描。
+完成后即可进入 Phase 5 执行扫描（推荐 Web 控制台，见 [`03-usage.md`](03-usage.md) 第 1 节）。
+
+---
+
+## Phase 5：扫描 Web 控制台（推荐）
+
+部署完成后，扫描网关随 `docker compose up` 一并启动：
+
+| 项目 | 说明 |
+|------|------|
+| 地址 | `http://localhost:<AEGIS_SCAN_PORT>`（默认 `8090`） |
+| 鉴权 | `.env` 的 `AEGIS_SCAN_API_KEY`（deploy 脚本自动生成；留空则免鉴权） |
+| 能力 | 填写 IP/CIDR/域名 → 启动扫描 → 任务列表 / 实时日志 → 跳转漏洞看板 |
+
+> 一键部署脚本在自动回填 `AEGIS_DD_TOKEN` 后会**重启 scan-gateway**，
+> 确保 Web 发起的扫描能正确上送控制中心。
+
+手动修改 `.env` 中的 `AEGIS_DD_TOKEN` 后，请执行：
+
+```bash
+docker compose up -d scan-gateway
+```
 
 ---
 

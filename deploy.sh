@@ -126,6 +126,8 @@ ensure_secret AEGIS_SCAN_API_KEY
 # 确保端口/账号有默认值
 [[ -n "$(env_get DD_PORT)" ]]           || env_set DD_PORT 8080
 [[ -n "$(env_get AEGIS_SCAN_PORT)" ]]   || env_set AEGIS_SCAN_PORT 8090
+[[ -n "$(env_get AEGIS_BUILD_PROXY)" ]] || env_set AEGIS_BUILD_PROXY "http://127.0.0.1:2080"
+[[ -n "$(env_get AEGIS_ALPINE_MIRROR)" ]] || env_set AEGIS_ALPINE_MIRROR 1
 [[ -n "$(env_get DD_DATABASE_NAME)" ]]  || env_set DD_DATABASE_NAME defectdojo
 [[ -n "$(env_get DD_DATABASE_USER)" ]]  || env_set DD_DATABASE_USER defectdojo
 [[ -n "$(env_get DD_ADMIN_USER)" ]]     || env_set DD_ADMIN_USER admin
@@ -249,6 +251,9 @@ if [[ -n "$TOKEN" ]]; then
     env_set AEGIS_DD_URL "http://host.docker.internal:${PORT}"
     env_set AEGIS_DD_TOKEN "$TOKEN"
     say "已自动获取并回填 AEGIS_DD_TOKEN（来源: ${TOKEN_SRC}）"
+    # scan-gateway 在 Token 回填前已启动，需重建以注入最新环境变量
+    docker compose -f "$COMPOSE_FILE" up -d scan-gateway >/dev/null
+    say "已重启扫描网关（加载最新 AEGIS_DD_TOKEN）"
 else
     warn "自动获取 Token 失败。请手动登录 ${BASE_URL} → Profile → API Key，回填 .env 的 AEGIS_DD_TOKEN。"
 fi
@@ -263,7 +268,14 @@ else
     if docker image inspect "${IMAGE_NAME}:${IMAGE_TAG}" >/dev/null 2>&1; then
         say "镜像已存在，跳过（如需重建请先 docker rmi）"
     else
-        docker build -t "${IMAGE_NAME}:${IMAGE_TAG}" "$SCANNER_DIR"
+        say "正在构建扫描引擎镜像（Alpine 国内镜像 + 可选代理）..."
+        if ! "${ROOT_DIR}/scripts/build-scanner.sh"; then
+            warn "镜像构建失败。"
+            warn "1) 确认 .env 中 AEGIS_BUILD_PROXY=http://127.0.0.1:2080 且代理已启动"
+            warn "2) 或手动: ./scripts/build-scanner.sh"
+            warn "3) Docker Hub: ./scripts/setup-docker-proxy.sh"
+            exit 1
+        fi
         say "镜像构建完成"
     fi
 fi
@@ -288,7 +300,11 @@ cat <<EOF
   API Key  : $(env_get AEGIS_SCAN_API_KEY)
   打开扫描页面 → 输入目标 → 启动扫描 → 点击「漏洞看板」查看结果
 
-  下一步 —— 命令行扫描（可选）:
+  下一步 —— 浏览器发起扫描（推荐）:
+  ─────────────────────────────────────────
+  打开 http://localhost:$(env_get AEGIS_SCAN_PORT) → 输入 API Key → 填写目标 → 启动扫描
+
+  命令行扫描（CI/CD 可选）:
   ─────────────────────────────────────────
   ./orchestrator/aegisctl.sh scan --target <IP/网段/域名>
 

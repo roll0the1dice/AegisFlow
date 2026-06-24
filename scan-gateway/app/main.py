@@ -26,6 +26,7 @@ DD_PORT = os.environ.get("AEGIS_DD_PORT", os.environ.get("DD_PORT", "8080"))
 
 class ScanCreate(BaseModel):
   targets: list[str] = Field(..., min_length=1, description="IP / CIDR / 域名列表")
+  product_name: str | None = Field(None, max_length=128, description="本次扫描在控制中心的产品归类名")
 
 
 def require_api_key(x_api_key: Annotated[str | None, Header()] = None) -> None:
@@ -76,7 +77,7 @@ def scan_logs(scan_id: str, _: None = Depends(require_api_key)) -> dict[str, str
 @app.post("/api/scans", status_code=201)
 def create_scan(body: ScanCreate, _: None = Depends(require_api_key)) -> dict:
   try:
-    return runner.start_scan(body.targets)
+    return runner.start_scan(body.targets, product_name=body.product_name)
   except ValueError as exc:
     raise HTTPException(status_code=400, detail=str(exc)) from exc
   except RuntimeError as exc:

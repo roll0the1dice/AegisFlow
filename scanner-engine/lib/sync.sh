@@ -64,23 +64,24 @@ upload_report() {
 
     local base="${AEGIS_DD_URL%/}"
     local product="${AEGIS_PRODUCT_NAME:-AegisFlow-Default-Product}"
+    local product_type="${AEGIS_PRODUCT_TYPE_NAME:-Research and Development}"
     local date_str
     date_str="$(date '+%Y-%m-%d')"
+    local resp http_code
 
     log_step "[3/3] 上送报告 ▸ ${title} (${scan_type}) → ${base}"
 
     # DefectDojo v2 导入接口（multipart/form-data）
-    # 字段说明：
-    #   scan_date / scan_type / file / product_name / engagement_name /
-    #   engagement_from_date / engagement_to_date / auto_create_context /
-    #   test_title / close_old_findings / push_to_jira
-    if curl -fsS \
+    # product_type_name：产品不存在时自动创建所需（auto_create_context=true）
+    resp="$(curl -sS \
             --max-time 120 \
+            -w "\n__HTTP_CODE__:%{http_code}" \
             -H "Authorization: Token ${AEGIS_DD_TOKEN}" \
             -F "scan_date=${date_str}" \
             -F "scan_type=${scan_type}" \
             -F "file=@${file}" \
             -F "product_name=${product}" \
+            -F "product_type_name=${product_type}" \
             -F "engagement_name=AegisFlow-${date_str}" \
             -F "engagement_from_date=${date_str}" \
             -F "engagement_to_date=${date_str}" \
@@ -88,13 +89,22 @@ upload_report() {
             -F "test_title=${title}" \
             -F "close_old_findings=true" \
             -F "push_to_jira=false" \
-            "${base}/api/v2/import-scan/" >/dev/null; then
+            "${base}/api/v2/import-scan/")" || {
+        log_error "上送失败: ${title}（网络错误）。报告仍保留: ${file}"
+        return 1
+    }
+
+    http_code="${resp##*__HTTP_CODE__:}"
+    resp="${resp%__HTTP_CODE__:*}"
+
+    if [[ "$http_code" =~ ^2 ]]; then
         log_info "上送成功: ${title}"
         return 0
-    else
-        log_error "上送失败: ${title}（HTTP $?）。报告仍保留在挂载目录: ${file}"
-        return 1
     fi
+
+    log_error "上送失败: ${title}（HTTP ${http_code}）${resp:+ — ${resp}}"
+    log_error "报告仍保留在挂载目录: ${file}"
+    return 1
 }
 
 # -----------------------------------------------------------------------------
@@ -117,9 +127,9 @@ stage_sync() {
         upload_report "$nmap_xml" "Nmap Scan" "AegisFlow-Nmap-$(basename "$AEGIS_RUN_DIR")"
     fi
 
-    # Nuclei 报告 → DefectDojo "Nuclei" 扫描类型
+    # Nuclei 报告 → DefectDojo "Nuclei Scan" 扫描类型
     if [[ -f "$nuclei_jsonl" ]]; then
-        upload_report "$nuclei_jsonl" "Nuclei" "AegisFlow-Nuclei-$(basename "$AEGIS_RUN_DIR")"
+        upload_report "$nuclei_jsonl" "Nuclei Scan" "AegisFlow-Nuclei-$(basename "$AEGIS_RUN_DIR")"
     fi
 
     log_info "上送阶段完成。控制中心将自动解析、去重、评级（见运营文档）。"

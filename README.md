@@ -6,7 +6,7 @@
 
 ```
   [ 管理员 / CI-CD ]
-         │  docker run --rm (一键启动)
+         │  浏览器扫描控制台 或  docker run --rm
          ▼
 ┌───────────────────────────────────────────┐
 │  扫描引擎容器（运行完毕自动销毁）           │
@@ -45,6 +45,9 @@ AegisFlow/
 ├── orchestrator/             # 一键启动器（Phase 5）
 │   ├── aegisctl.sh
 │   └── aegisctl.bat
+├── scan-gateway/             # 扫描 Web 控制台（浏览器发起扫描）
+│   ├── Dockerfile
+│   └── app/                  # FastAPI + 静态前端
 ├── reports/                  # 宿主机数据卷（历史报告）
 └── docs/
     ├── 01-architecture.md    # 架构设计
@@ -82,7 +85,14 @@ chmod +x deploy.sh
 powershell -ExecutionPolicy Bypass -File deploy.ps1
 ```
 
-部署完成后，按终端输出的提示直接执行：
+部署完成后，**推荐在浏览器中发起扫描**（无需命令行）：
+
+1. 打开 **扫描控制台** `http://localhost:8090`（端口由 `.env` 的 `AEGIS_SCAN_PORT` 决定）
+2. 若启用了鉴权，输入 `.env` 中的 `AEGIS_SCAN_API_KEY`
+3. 填写扫描目标（每行一个 IP / 网段 / 域名）→ 点击 **启动扫描**
+4. 在任务列表中查看状态与实时日志，完成后点击 **漏洞看板** 查看结果
+
+命令行扫描（CI/CD 或高级用法，可选）：
 
 ```bash
 # Linux/macOS
@@ -102,7 +112,8 @@ cp .env.example .env
 # 访问 http://localhost:8080 登录 → Profile → API Key，回填 .env 的 AEGIS_DD_TOKEN
 
 ./orchestrator/aegisctl.sh build               # 构建扫描引擎镜像
-./orchestrator/aegisctl.sh scan --target 192.168.1.0/24   # 一键扫描
+# 浏览器打开 http://localhost:8090 发起扫描（推荐）
+./orchestrator/aegisctl.sh scan --target 192.168.1.0/24   # 命令行扫描（可选）
 # 报告写入 reports/run_xxx/，同时自动上送控制中心
 ```
 
@@ -130,7 +141,7 @@ Windows 下使用 `orchestrator/aegisctl.bat`（自动转交 bash / wsl）。
 | Phase 2 常驻控制中心 | `docker-compose.yml`（官方 DefectDojo 7 服务） |
 | Phase 3 扫描引擎镜像 | `scanner-engine/`（Dockerfile + entrypoint + lib） |
 | Phase 4 鉴权密钥 | `.env` 的 `AEGIS_DD_TOKEN`（deploy 脚本自动回填） |
-| Phase 5 容器化扫描 | `orchestrator/aegisctl.sh scan` |
+| Phase 5 容器化扫描 | `scan-gateway/` Web 控制台 + `orchestrator/aegisctl.sh scan`（CLI 可选） |
 | Phase 6 可视化运营 | `docs/04-operations.md` |
 
 ## ⚖️ 授权与免责

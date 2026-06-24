@@ -13,6 +13,8 @@ from typing import Any
 import docker
 from docker.errors import DockerException, NotFound
 
+LOGS_DIR = os.environ.get("SCAN_LOGS_DIR", "/data/logs")
+
 TARGET_RE = re.compile(
     r"^("
     r"(\d{1,3}\.){3}\d{1,3}(/\d{1,2})?"
@@ -95,13 +97,16 @@ class ScanStore:
         targets: list[str],
         container_id: str,
         container_name: str,
+        product_name: str | None = None,
     ) -> dict[str, Any]:
         record = {
             "id": scan_id,
             "targets": targets,
+            "product_name": product_name,
             "status": "running",
             "container_id": container_id,
             "container_name": container_name,
+            "log_file": None,
             "created_at": _utc_now(),
             "finished_at": None,
             "error": None,
@@ -130,6 +135,45 @@ class ScanRunner:
     def _client(self) -> docker.DockerClient:
         return docker.from_env()
 
+    def _log_path(self, scan_id: str) -> str:
+        logs_dir = os.environ.get("SCAN_LOGS_DIR", LOGS_DIR)
+        os.makedirs(logs_dir, exist_ok=True)
+        return os.path.join(logs_dir, f"{scan_id}.log")
+
+    def _persist_logs(self, scan_id: str, container_id: str) -> None:
+        record = self.store.get(scan_id)
+        if record and record.get("log_file") and os.path.isfile(record["log_file"]):
+            return
+        client = self._client()
+        log_path = self._log_path(scan_id)
+        try:
+            container = client.containers.get(container_id)
+            data = container.logs(tail=10000).decode("utf-8", errors="replace")
+        except (NotFound, DockerException):
+            return
+        try:
+            with open(log_path, "w", encoding="utf-8") as fh:
+                fh.write(data)
+            self.store.update(scan_id, log_file=log_path)
+        except OSError:
+            pass
+
+    def _read_saved_logs(self, scan_id: str, tail: int) -> str | None:
+        record = self.store.get(scan_id)
+        if not record:
+            return None
+        log_file = record.get("log_file") or self._log_path(scan_id)
+        if not os.path.isfile(log_file):
+            return None
+        try:
+            with open(log_file, encoding="utf-8", errors="replace") as fh:
+                content = fh.read()
+            if tail and content.count("\n") > tail:
+                return "\n".join(content.splitlines()[-tail:]) + "\n"
+            return content
+        except OSError:
+            return None
+
     def refresh_statuses(self) -> None:
         client = self._client()
         for record in self.store.list():
@@ -144,6 +188,7 @@ class ScanRunner:
                 status = state.get("Status", "")
                 if status == "running":
                     continue
+                self._persist_logs(record["id"], cid)
                 exit_code = state.get("ExitCode", 1)
                 self.store.update(
                     record["id"],
@@ -166,7 +211,9 @@ class ScanRunner:
                     error=str(exc),
                 )
 
-    def start_scan(self, targets: list[str]) -> dict[str, Any]:
+    def start_scan(
+        self, targets: list[str], *, product_name: str | None = None
+    ) -> dict[str, Any]:
         validated = validate_targets(targets)
         client = self._client()
 
@@ -184,8 +231,13 @@ class ScanRunner:
         env = {
             "AEGIS_DD_URL": os.environ.get("AEGIS_DD_URL", ""),
             "AEGIS_DD_TOKEN": os.environ.get("AEGIS_DD_TOKEN", ""),
-            "AEGIS_PRODUCT_NAME": os.environ.get(
-                "AEGIS_PRODUCT_NAME", "AegisFlow-Default-Product"
+            "AEGIS_PRODUCT_NAME": (
+                product_name.strip()
+                if product_name and product_name.strip()
+                else os.environ.get("AEGIS_PRODUCT_NAME", "AegisFlow-Default-Product")
+            ),
+            "AEGIS_PRODUCT_TYPE_NAME": os.environ.get(
+                "AEGIS_PRODUCT_TYPE_NAME", "Research and Development"
             ),
             "AEGIS_NM_TIMEOUT": os.environ.get("AEGIS_NM_TIMEOUT", "900"),
             "AEGIS_NU_SEVERITY": os.environ.get(
@@ -210,7 +262,13 @@ class ScanRunner:
             labels={"aegisflow.scan_id": scan_id},
         )
 
-        record = self.store.create(scan_id, validated, container.id, container_name)
+        record = self.store.create(
+            scan_id,
+            validated,
+            container.id,
+            container_name,
+            product_name=env["AEGIS_PRODUCT_NAME"],
+        )
         threading.Thread(
             target=self._watch_container,
             args=(scan_id, container.id),
@@ -241,6 +299,7 @@ class ScanRunner:
             )
             return
         finally:
+            self._persist_logs(scan_id, container_id)
             try:
                 client.containers.get(container_id).remove(force=True)
             except (NotFound, DockerException):
@@ -258,13 +317,20 @@ class ScanRunner:
         if not record:
             raise KeyError(scan_id)
         cid = record.get("container_id")
-        if not cid:
-            return ""
-        client = self._client()
-        try:
-            container = client.containers.get(cid)
-            return container.logs(tail=tail).decode("utf-8", errors="replace")
-        except NotFound:
-            return "（扫描容器已结束并销毁，日志不可再获取）"
-        except DockerException as exc:
-            return f"读取日志失败: {exc}"
+        if cid:
+            client = self._client()
+            try:
+                container = client.containers.get(cid)
+                return container.logs(tail=tail).decode("utf-8", errors="replace")
+            except NotFound:
+                pass
+            except DockerException as exc:
+                return f"读取日志失败: {exc}"
+        saved = self._read_saved_logs(scan_id, tail)
+        if saved:
+            return saved
+        report_hint = (
+            "\n\n提示：扫描报告在宿主机 reports/ 目录，"
+            "可查看 run_*/SUMMARY.txt 与 nmap/nuclei 结果文件。"
+        )
+        return f"（扫描容器已结束并销毁，未找到归档日志）{report_hint}"

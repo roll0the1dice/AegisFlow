@@ -1,0 +1,384 @@
+================================================================================
+AegisFlow — Agent 实施方案：绿盟式中文报告看板（替代 DefectDojo 看板职能）
+================================================================================
+文档版本 : 1.0
+创建日期 : 2026-06-24
+目标读者 : Cursor Agent / 自动化实现 Agent
+仓库路径 : /home/linux/ZCodeProject/AegisFlow
+
+================================================================================
+0. 任务摘要（Agent 必读）
+================================================================================
+
+在现有 scan-gateway（8090）上扩展「扫描结果报告看板 + 绿盟式 HTML/PDF 导出」，
+数据直接来自宿主机 reports/run_* 目录，不再依赖 DefectDojo（8080）展示结果。
+
+成功标准：
+  - 用户在 8090 完成扫描后，可点击「查看报告」看到中文结构化报告
+  - 报告含：任务概况、风险统计、主机汇总、漏洞明细、端口服务表
+  - 支持导出单页 HTML（浏览器打印 PDF）
+  - DefectDojo 上送变为可选（默认关闭或保留兼容），compose 可提供 center-only 模式
+
+非目标（本阶段不做）：
+  - 漏洞工单/审批/SLA/多租户权限
+  - 与绿盟 RSAS 100% 版式一致或等保 Word 模板
+  - 弱口令/配置核查项
+  - 替换 Nmap/Nuclei 扫描引擎本身
+
+================================================================================
+1. 现状与约束
+================================================================================
+
+1.1 已有组件（勿重写）
+  - scanner-engine/     一次性扫描容器（Nmap → Nuclei → sync）
+  - scan-gateway/       FastAPI + static 前端，8090 端口
+  - reports/            宿主机持久化，容器内挂载为 /output 或 /reports
+  - orchestrator/       aegisctl CLI（可选保留）
+
+1.2 单次扫描产物（reports/run_YYYYMMDD_HHMMSS_<rand>/）
+  - SUMMARY.txt              文本摘要（字段少，可保留并扩展）
+  - nmap_result.xml          合并 Nmap XML
+  - nmap_result_<tgt>.xml    单目标 XML（可选解析）
+  - nuclei_result.jsonl       合并 Nuclei JSONL（可能为空）
+  - nuclei_result_<tgt>.jsonl
+
+1.3 scan-gateway 任务元数据（/data/scans.json）
+  字段示例：id, targets, product_name, status, created_at, finished_at,
+            log_file, container_id, error
+
+1.4 报告目录与 scan_id 关联问题（须在本方案中解决）
+  - scans.json 的 id 与 reports/run_* 目录名无直接关联
+  - 建议在 ScanRunner.start_scan 时：
+      a) 环境变量 AEGIS_RUN_ID=<scan_id> 传入扫描容器，或
+      b) 扫描容器在 SUMMARY.txt / run 目录名中包含 scan_id
+  - Agent 实现时优先方案 (a)：entrypoint 读 AEGIS_SCAN_ID，run 目录改为
+    run_<scan_id>_<timestamp> 或在 SUMMARY 写 scan_id 字段
+
+1.5 代码规范（Agent 遵守）
+  - 最小 diff，不重构无关模块
+  - Python：scan-gateway 内新增模块，风格与 main.py 一致
+  - 前端：延续 scan-gateway/app/static 现有 CSS 变量与中文文案
+  - 不新增 README/docs 除非本任务必需（本文件除外）
+  - 测试：至少手动 curl + 一次端到端扫描验证
+
+================================================================================
+2. 目标架构
+================================================================================
+
+  [8090 扫描控制台]
+        │ POST /api/scans
+        ▼
+  [scanner-engine 容器] ──► reports/run_*/
+        │
+        ▼
+  [scan-gateway 报告模块]  读 reports/ + scans.json
+        │ parse nmap.xml + nuclei.jsonl
+        ▼
+  [统一 report.json 结构]
+        │
+        ├── GET /api/scans/{id}/report      JSON
+        ├── GET /api/scans/{id}/report/html  绿盟式 HTML
+        └── 前端 report.html / 对话框展示
+
+  [DefectDojo 8080]  ← 可选，AEGIS_UPLOAD_TO_DD=false 时跳过 stage_sync
+
+================================================================================
+3. 统一报告数据模型（report.json 逻辑结构）
+================================================================================
+
+Agent 在 scan-gateway/app/report_parser.py 中实现解析，输出如下 JSON：
+
+{
+  "meta": {
+    "scan_id": "3ccbd10dc9be",
+    "run_dir": "run_20260624_150817_f2c130",
+    "product_name": "AegisFlow-Default-Product",
+    "targets": ["192.168.3.2"],
+    "started_at": "2026-06-24T15:08:17Z",
+    "finished_at": "2026-06-24T15:09:40Z",
+    "tools": { "nmap": "7.95", "nuclei": "x.x.x" }
+  },
+  "summary": {
+    "hosts_up": 1,
+    "hosts_total": 1,
+    "ports_open": 2,
+    "vulnerabilities": {
+      "critical": 0, "high": 0, "medium": 0, "low": 0, "info": 2, "total": 2
+    }
+  },
+  "hosts": [
+    {
+      "address": "192.168.3.2",
+      "hostname": "",
+      "state": "up",
+      "ports_open": 2,
+      "max_severity": "info"
+    }
+  ],
+  "ports": [
+    {
+      "host": "192.168.3.2",
+      "port": 8080,
+      "protocol": "tcp",
+      "state": "open",
+      "service": "http",
+      "product": "nginx",
+      "version": "",
+      "cpe": "cpe:/a:igor_sysoev:nginx"
+    }
+  ],
+  "findings": [
+    {
+      "host": "192.168.3.2",
+      "port": 8080,
+      "severity": "info",
+      "title": "开放端口 8080/TCP (http/nginx)",
+      "source": "nmap",
+      "cve": [],
+      "description": "",
+      "remediation": ""
+    },
+    {
+      "host": "192.168.3.2",
+      "url": "http://example.com/path",
+      "severity": "high",
+      "title": "模板名称",
+      "source": "nuclei",
+      "cve": ["CVE-2024-xxxx"],
+      "description": "...",
+      "remediation": "...",
+      "matcher": "..."
+    }
+  ]
+}
+
+解析规则：
+  - Nmap：每个 open port 生成一条 findings[]，severity 固定 "info"，
+    title 格式「开放端口 {port}/{proto} ({service}/{product})」
+  - Nuclei：JSONL 每行一条；severity 映射 info/low/medium/high/critical；
+    字段映射 template-id/name, info.severity, info.description,
+    info.reference, matched-at, host, ip, curl-command 等
+  - summary 由 findings + ports 聚合
+
+================================================================================
+4. 绿盟式 HTML 报告结构（中文模板）
+================================================================================
+
+文件：scan-gateway/app/templates/report.html（Jinja2）
+或：static 内 JS 渲染 + export HTML（二选一，推荐 Jinja2 服务端渲染）
+
+章节顺序（对齐绿盟 RSAS 阅读习惯）：
+
+  1. 封面
+     - 报告标题：AegisFlow 安全评估报告
+     - 任务名称 / 产品归类 / 扫描目标 / 扫描时间 / 报告生成时间
+
+  2. 综述
+     - 风险统计表 + 简单 CSS 条形图（不用重型 chart 库）
+     - 文字：共扫描 N 主机，发现漏洞 M 条，其中高危 X ...
+
+  3. 主机风险汇总
+     - 表头：序号 | 主机 | 状态 | 开放端口数 | 漏洞数 | 最高等级
+
+  4. 漏洞详情
+     - 表头：序号 | 主机 | 漏洞名称 | 等级 | 位置 | CVE | 描述 | 修复建议
+     - Nuclei 条目优先；无 Nuclei 时仅 Nmap 端口类 Info
+
+  5. 端口与服务
+     - 表头：主机 | 端口 | 协议 | 状态 | 服务 | 产品 | 版本
+
+  6. 附录
+     - 扫描工具版本、run 目录、免责声明（仅授权扫描）
+
+样式：
+  - 延续 static/style.css 深色主题，或单独 report.css 白底打印友好
+  - @media print 优化 PDF 导出
+  - 等级颜色：critical 红 / high 橙 / medium 黄 / low 蓝 / info 灰
+
+================================================================================
+5. API 设计（scan-gateway/app/main.py 扩展）
+================================================================================
+
+GET /api/scans/{scan_id}/report
+  - 返回上述 report JSON
+  - 404：scan 不存在或 reports 目录未找到
+  - 鉴权：同现有 require_api_key
+
+GET /api/scans/{scan_id}/report/html
+  - Content-Type: text/html; charset=utf-8
+  - 可选 Query: ?download=1 → Content-Disposition attachment
+
+GET /api/reports
+  - 列出 reports/ 下所有 run_*（按时间倒序），用于「历史报告」页
+  - 可选与 scans.json merge
+
+配置 GET /api/config 扩展：
+  - report_enabled: true
+  - upload_to_defectdojo: bool（读 AEGIS_UPLOAD_TO_DD）
+  - dd_url 改为可选；增加 report_base 说明
+
+================================================================================
+6. 文件变更清单（Agent 按 Phase 实施）
+================================================================================
+
+Phase A — 扫描与报告目录关联（必须先做）
+  [ ] scan-gateway/app/scanner.py
+      - start_scan 增加 env AEGIS_SCAN_ID=<scan_id>
+  [ ] scanner-engine/lib/common.sh / entrypoint.sh
+      - 读取 AEGIS_SCAN_ID，写入 SUMMARY.txt 与 run 目录命名
+  [ ] scan-gateway 环境变量 REPORTS_DIR（默认 /reports，compose 已挂载）
+
+Phase B — 报告解析后端
+  [ ] scan-gateway/requirements.txt
+      - 如需：jinja2（FastAPI 常已带）
+  [ ] scan-gateway/app/report_parser.py   （新建）
+      - parse_run_dir(path) -> dict
+      - find_run_dir_for_scan(scan_id, reports_root) -> Path | None
+  [ ] scan-gateway/app/report_store.py    （新建，可选）
+      - 缓存解析结果到 /data/report_cache/{scan_id}.json
+
+Phase C — API 与模板
+  [ ] scan-gateway/app/main.py
+      - 注册 report 路由
+  [ ] scan-gateway/app/templates/report.html （新建）
+  [ ] scan-gateway/Dockerfile
+      - COPY templates
+
+Phase D — 前端
+  [ ] scan-gateway/app/static/app.js
+      - 任务卡片增加「查看报告」按钮
+      - 打开 report 对话框或 window.open(/api/scans/{id}/report/html)
+  [ ] scan-gateway/app/static/index.html
+      - 报告 dialog 或新 tab 链
+  [ ] scan-gateway/app/static/style.css
+      - 报告按钮与 print 提示
+
+Phase E — DefectDojo 可选化（降低部署重量）
+  [ ] scanner-engine/lib/sync.sh
+      - 增加 AEGIS_UPLOAD_TO_DD（默认 false 或 true 保持兼容）
+      - false 时跳过 upload，仅 log「报告见 scan-gateway」
+  [ ] .env.example
+      - AEGIS_UPLOAD_TO_DD=false
+      - REPORTS_DIR=/reports
+  [ ] docker-compose.yml
+      - 注释说明 DefectDojo 服务块可 profile: defectdojo 可选启动
+      - scan-gateway 增加 REPORTS_DIR、AEGIS_UPLOAD_TO_DD
+  [ ] deploy.sh
+      - 增加 --report-only 或文档说明仅启动 scan-gateway+构建镜像
+
+Phase F — 验证（Agent 必须执行并记录结果）
+  [ ] ./scripts/build-scanner.sh && docker compose up -d scan-gateway
+  [ ] 8090 扫描 scanme.nmap.org 或 192.168.x.x
+  [ ] curl -H "X-API-Key: ..." http://localhost:8090/api/scans/{id}/report
+  [ ] 浏览器打开 report/html，确认中文章节与表格
+  [ ] 确认无 DefectDojo 时流程仍完整
+
+================================================================================
+7. 环境变量（新增/变更）
+================================================================================
+
+| 变量名                 | 默认        | 说明 |
+|------------------------|-------------|------|
+| REPORTS_DIR            | /reports    | scan-gateway 读取报告根目录 |
+| AEGIS_SCAN_ID          | (运行时注入)| 扫描容器内，关联 scan_id |
+| AEGIS_UPLOAD_TO_DD     | false       | 是否上送 DefectDojo |
+| AEGIS_DD_URL           | (空)        | 仅 upload=true 时需要 |
+| AEGIS_DD_TOKEN         | (空)        | 同上 |
+
+现有 AEGIS_PRODUCT_NAME 映射为报告 meta.product_name。
+
+================================================================================
+8. Nuclei JSONL 解析参考（Agent 实现细节）
+================================================================================
+
+每行 JSON 示例字段（版本可能略有差异，需容错）：
+  template-id, info.name, info.severity, info.description, info.reference[],
+  host, ip, port, url, matched-at, matcher-name, curl-command, type
+
+severity 归一化：
+  critical -> critical
+  high     -> high
+  medium   -> medium
+  low      -> low
+  info/unknown -> info
+
+空文件：findings 仅含 nmap 端口项。
+
+================================================================================
+9. Nmap XML 解析参考
+================================================================================
+
+使用 xml.etree.ElementTree（标准库），XPath 或 iter：
+  //host/address[@addrtype='ipv4' or 'ipv6']
+  //host/ports/port[state/@state='open']
+  port/@portid, protocol, service/@name, @product, @version
+
+合并 nmap_result.xml 即可；单目标 XML 可选 fallback。
+
+================================================================================
+10. 风险与对策
+================================================================================
+
+| 风险 | 对策 |
+|------|------|
+| scan_id 与 run 目录对不上 | Phase A 强制 AEGIS_SCAN_ID |
+| reports 权限 root 创建 | compose user 或 gateway 读权限；现有即 root 可读 |
+| 大 XML/JSONL 性能 | 解析缓存 report_cache；tail 限制 nuclei 行数可选 |
+| 用户仍要 DefectDojo | AEGIS_UPLOAD_TO_DD=true 保留 sync.sh |
+| 绿盟版式期望过高 | 模板注释标明「结构类似 RSAS，非官方格式」 |
+
+================================================================================
+11. Agent 执行顺序（严格）
+================================================================================
+
+  1. Phase A（关联 scan_id）
+  2. Phase B（report_parser 单元测试：用仓库内 reports/run_* 样本）
+  3. Phase C（API + HTML 模板）
+  4. Phase D（前端按钮）
+  5. Phase E（可选 DefectDojo 降级，若时间紧可只做 env 开关）
+  6. Phase F（端到端验证，在 commit message 中写明测试目标）
+
+禁止：
+  - 未完成 Phase A 就做前端报告链接（会对不上数据）
+  - 引入 Redis/PostgreSQL 存报告
+  - 重写 scanner-engine 扫描逻辑
+
+================================================================================
+12. 验收清单（Product Owner / 用户）
+================================================================================
+
+  [ ] 8090 扫描完成后，任务卡片有「查看报告」
+  [ ] 报告页中文，含 综述/主机/漏洞/端口 四块
+  [ ] 192.168.x.x 扫描能看到 Nmap 开放端口（Info）
+  [ ] 有 Nuclei 命中时，漏洞表有 high/critical 等等级
+  [ ] 「打印/导出 PDF」可用
+  [ ] 不启动 DefectDojo 时，deploy 仍可 scan + 看报告
+  [ ] （可选）AEGIS_UPLOAD_TO_DD=true 时仍可按原逻辑上送 8080
+
+================================================================================
+13. 参考路径（仓库内）
+================================================================================
+
+  scan-gateway/app/main.py
+  scan-gateway/app/scanner.py
+  scan-gateway/app/static/app.js
+  scanner-engine/entrypoint.sh
+  scanner-engine/lib/sync.sh
+  scanner-engine/lib/recon.sh
+  scanner-engine/lib/vuln.sh
+  docker-compose.yml
+  deploy.sh
+
+================================================================================
+14. 后续扩展（超出本方案，勿在本 PR 实现）
+================================================================================
+
+  - Word/docx 导出（python-docx）
+  - 多扫描批次对比 diff
+  - 邮件/企业微信推送报告链接
+  - 报告水印与 PDF 密码
+  - 绿盟 RSAS XML 导入兼容
+
+================================================================================
+END OF AGENT IMPLEMENTATION PLAN
+================================================================================

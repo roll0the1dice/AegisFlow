@@ -37,7 +37,14 @@ AegisFlow 的核心是**把"持久化的漏洞管理控制台"与"临时运行�
   自动通过 API 上送到控制中心。
 - 生命周期：`docker run --rm` 拉起 → 执行 → 退出即销毁。
 
-### 2.3 宿主机数据卷（Host Volume）
+### 2.3 扫描网关（Scan Gateway）
+
+- **常驻** Web 服务（FastAPI + 静态前端），默认端口 `8090`（`AEGIS_SCAN_PORT`）。
+- **职责**：在浏览器中填写扫描目标并一键启动；通过宿主机 Docker 套接字拉起一次性扫描容器；任务列表、状态轮询、实时日志查看。
+- 可选 API Key 鉴权（`AEGIS_SCAN_API_KEY`），防止未授权用户发起扫描。
+- 与 `aegisctl scan` 等价：均调用同一扫描引擎镜像，结果写入 `reports/` 并自动上送控制中心。
+
+### 2.4 宿主机数据卷（Host Volume）
 
 - 扫描引擎容器与宿主机之间建立本地目录映射：`./reports:/output`。
 - **职责**：即使扫描容器被销毁，所有扫描原始数据、XML 和 JSON 报告
@@ -48,7 +55,9 @@ AegisFlow 的核心是**把"持久化的漏洞管理控制台"与"临时运行�
 ```
   [ 管理员 / CI-CD ]
          │
-         ▼ (通过环境变量传参，一键启动)
+         ├── 浏览器 → 扫描网关 (8090) ── docker run ──┐
+         └── aegisctl scan（CLI，可选）───────────────┤
+                                                      ▼
 ┌────────────────────────────────────────────────────────┐
 │  AegisFlow 扫描引擎容器 (运行完毕后自动销毁)             │
 │                                                        │
@@ -86,9 +95,13 @@ AegisFlow/
 │       ├── vuln.sh           # 阶段2：Nuclei 原理扫描
 │       └── sync.sh           # 阶段3：向控制中心上送
 │
-├── orchestrator/             # 一键启动器（Phase 5）
+├── orchestrator/             # 一键启动器（Phase 5，CLI 可选）
 │   ├── aegisctl.sh           # 统一控制脚本（center/build/scan）
 │   └── aegisctl.bat          # Windows 包装器
+│
+├── scan-gateway/             # 扫描 Web 控制台（浏览器发起扫描）
+│   ├── Dockerfile
+│   └── app/                  # FastAPI API + static 前端
 │
 ├── reports/                  # 宿主机数据卷（持久化历史报告）
 │
@@ -107,5 +120,5 @@ AegisFlow/
 | Phase 2 部署常驻控制中心 | `docker-compose.yml`（官方 DefectDojo 7 个服务） |
 | Phase 3 构建扫描引擎镜像 | `scanner-engine/`（Dockerfile + entrypoint + lib） |
 | Phase 4 安全通道鉴权配置 | `.env` 的 `AEGIS_DD_TOKEN`（deploy 脚本自动回填） |
-| Phase 5 执行容器化扫描 | `orchestrator/aegisctl.sh` 的 `scan` 子命令 |
+| Phase 5 执行容器化扫描 | `scan-gateway/` Web 控制台 + `orchestrator/aegisctl.sh scan` |
 | Phase 6 资产漏洞可视化运营 | `docs/04-operations.md` |

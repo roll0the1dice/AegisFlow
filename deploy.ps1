@@ -353,6 +353,9 @@ if ($token) {
     Env-Set 'AEGIS_DD_URL' "http://host.docker.internal:$port"
     Env-Set 'AEGIS_DD_TOKEN' $token.Token
     Write-Ok ("已自动获取并回填 AEGIS_DD_TOKEN（来源: " + $token.Source + '）')
+    # scan-gateway 在 Token 回填前已启动，需重建以注入最新环境变量
+    & docker compose -f $Compose up -d scan-gateway 2>&1 | Out-Null
+    Write-Ok '已重启扫描网关（加载最新 AEGIS_DD_TOKEN）'
 } else {
     Write-Warn2 "自动获取 Token 失败。请手动登录 $baseUrl → Profile → API Key，回填 .env 的 AEGIS_DD_TOKEN。"
 }
@@ -401,7 +404,11 @@ Write-Host "  扫描页面 : $scanUrl"
 Write-Host "  API Key  : $scanKey"
 Write-Host '  打开扫描页面 → 输入目标 → 启动扫描 → 点击「漏洞看板」查看结果'
 Write-Host ''
-Write-Host '  下一步 —— 命令行扫描（可选）:' -ForegroundColor White
+Write-Host '  下一步 —— 浏览器发起扫描（推荐）:' -ForegroundColor White
+Write-Host '  ─────────────────────────────────────────'
+Write-Host "  打开 $scanUrl → 输入 API Key → 填写目标 → 启动扫描"
+Write-Host ''
+Write-Host '  命令行扫描（CI/CD 可选）:' -ForegroundColor White
 Write-Host '  ─────────────────────────────────────────'
 Write-Host '  .\orchestrator\aegisctl.bat scan --target <IP/网段/域名>'
 Write-Host ''

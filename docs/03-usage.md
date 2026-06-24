@@ -2,7 +2,23 @@
 
 > 对应 `TODO.txt` → **二、详细实施步骤 → Phase 5（执行容器化自动化扫描）**
 
-## 1. aegisctl 命令速查
+## 1. 浏览器扫描控制台（推荐）
+
+部署完成后，无需命令行即可发起扫描：
+
+1. 打开 **扫描控制台**：`http://localhost:8090`（端口由 `.env` 的 `AEGIS_SCAN_PORT` 决定）
+2. 若页面提示 API 鉴权，输入 `.env` 中的 `AEGIS_SCAN_API_KEY`（deploy 脚本部署完成时会打印）
+3. 在 **扫描目标** 文本框中每行填写一个 IP、CIDR 网段或域名
+4. 可选修改 **产品归类**，控制在 DefectDojo 看板中的资产分组名称
+5. 点击 **启动扫描** —— 后台会通过 Docker 拉起一次性扫描容器（与 `aegisctl scan` 等价）
+6. 右侧 **扫描任务** 列表自动刷新；运行中可点 **查看实时日志** 观测 Nmap / Nuclei 进度
+7. 任务 **已完成** 后，点击页头 **漏洞看板 →** 在 DefectDojo 中查看去重后的漏洞
+
+> ⚠️ 仅扫描已获得书面授权的资产。Web 控制台与 CLI 使用同一套引擎与上送逻辑。
+
+---
+
+## 2. aegisctl 命令速查（CLI / CI 可选）
 
 ```text
 aegisctl center  up | down | purge | logs | status | init-logs   # 控制中心生命周期
@@ -15,9 +31,9 @@ Windows 用户使用 `aegisctl.bat`（自动转交 bash / wsl），参数一致�
 
 ---
 
-## 2. 执行一次扫描（Phase 5 完整流程）
+## 3. 执行一次扫描（Phase 5 完整流程 · CLI）
 
-### 2.1 前置确认
+### 3.1 前置确认
 
 ```bash
 # 1) 控制中心在跑
@@ -27,7 +43,7 @@ aegisctl center status
 grep AEGIS_DD_TOKEN .env
 ```
 
-### 2.2 一键启动扫描容器
+### 3.2 一键启动扫描容器
 
 > 对应 Phase 5 第 1 步「关键运行时参数配置」。
 
@@ -71,7 +87,7 @@ docker run --init -it --rm \
 | `-v reports:/output` | 宿主机历史数据目录映射 | Phase 5 |
 | `--target` | 本次扫描最终目标 | Phase 5 |
 
-### 2.3 观测控制台输出
+### 3.3 观测控制台输出
 
 > 对应 Phase 5 第 2 步。
 
@@ -84,7 +100,7 @@ docker run --init -it --rm \
 [STEP] 阶段 3/3：向控制中心上送报告       ← 推送通信状态
 ```
 
-### 2.4 仅本地留存（不上送）
+### 3.4 仅本地留存（不上送）
 
 不回填 `AEGIS_DD_TOKEN` 即可，引擎会自动跳过上送：
 
@@ -95,7 +111,7 @@ aegisctl scan --target 192.168.1.10 -e AEGIS_DD_TOKEN=
 
 ---
 
-## 3. 报告产物
+## 4. 报告产物
 
 每次扫描在 `reports/run_YYYYMMDD_HHMMSS_<rand>/` 下生成：
 
@@ -111,7 +127,7 @@ aegisctl scan --target 192.168.1.10 -e AEGIS_DD_TOKEN=
 
 ---
 
-## 4. CI/CD 集成示例
+## 5. CI/CD 集成示例
 
 ```yaml
 # GitLab CI 片段
@@ -140,7 +156,7 @@ CI 场景注意：
 
 ---
 
-## 5. 常用参数清单
+## 6. 常用参数清单
 
 | 环境变量 | 默认值 | 说明 |
 |----------|--------|------|
@@ -151,3 +167,5 @@ CI 场景注意：
 | `AEGIS_NU_SEVERITY` | `low,medium,high,critical` | Nuclei 严重度过滤 |
 | `AEGIS_IMAGE_NAME` | `aegisflow/scanner-engine` | 镜像名 |
 | `AEGIS_IMAGE_TAG` | `latest` | 镜像 tag |
+| `AEGIS_SCAN_PORT` | `8090` | 扫描 Web 控制台端口 |
+| `AEGIS_SCAN_API_KEY` | （deploy 自动生成） | 扫描网关 API Key；留空则免鉴权 |

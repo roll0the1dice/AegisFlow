@@ -46,10 +46,11 @@ center_cmd() {
     local action="${1:-}"
     case "$action" in
         up)
-            hdr "启动 AegisFlow 控制中心（DefectDojo 集群）..."
+            hdr "启动 AegisFlow 控制中心（DefectDojo 集群）与扫描网关..."
             docker compose -f "$COMPOSE_FILE" up -d
             say "控制中心启动中。初始化约需 1-3 分钟。"
-            say "访问: http://localhost:${DD_PORT:-8080}  账号: ${DD_ADMIN_USER:-admin}"
+            say "漏洞看板 : http://localhost:${DD_PORT:-8080}  账号: ${DD_ADMIN_USER:-admin}"
+            say "扫描控制台: http://localhost:${AEGIS_SCAN_PORT:-8090}  （浏览器发起扫描，无需命令行）"
             say "查看初始化日志获取管理员随机密码: aegisctl center init-logs"
             ;;
         down)
@@ -86,10 +87,7 @@ center_cmd() {
 # =============================================================================
 build_cmd() {
     hdr "构建一次性扫描引擎镜像 ${IMAGE_NAME}:${IMAGE_TAG} ..."
-    docker build \
-        -t "${IMAGE_NAME}:${IMAGE_TAG}" \
-        -f scanner-engine/Dockerfile \
-        scanner-engine/
+    "${ROOT_DIR}/scripts/build-scanner.sh"
     say "镜像构建完成: ${IMAGE_NAME}:${IMAGE_TAG}"
 }
 
@@ -137,6 +135,7 @@ scan_cmd() {
         -e "AEGIS_DD_URL=${AEGIS_DD_URL:-}"
         -e "AEGIS_DD_TOKEN=${AEGIS_DD_TOKEN:-}"
         -e "AEGIS_PRODUCT_NAME=${AEGIS_PRODUCT_NAME:-AegisFlow-Default-Product}"
+        -e "AEGIS_PRODUCT_TYPE_NAME=${AEGIS_PRODUCT_TYPE_NAME:-Research and Development}"
         -e "AEGIS_NM_TIMEOUT=${AEGIS_NM_TIMEOUT:-900}"
         -e "AEGIS_NU_SEVERITY=${AEGIS_NU_SEVERITY:-low,medium,high,critical}"
     )

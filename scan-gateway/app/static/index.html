@@ -37,8 +37,10 @@
         <form id="scan-form">
           <label for="targets">扫描目标</label>
           <textarea id="targets" rows="5" placeholder="192.168.1.10&#10;10.0.0.0/24&#10;scanme.nmap.org" required></textarea>
+          <label for="product-name-input">产品归类（控制中心）</label>
+          <input id="product-name-input" type="text" placeholder="AegisFlow-Default-Product" />
           <div class="meta">
-            <span>产品归类：<strong id="product-name">—</strong></span>
+            <span>默认产品：<strong id="product-name">—</strong></span>
             <span>镜像：<code id="image-name">—</code></span>
           </div>
           <button class="btn btn-primary" type="submit" id="submit-btn">启动扫描</button>
@@ -59,7 +61,10 @@
 
     <dialog id="log-dialog">
       <div class="dialog-head">
-        <h3>扫描日志</h3>
+        <div>
+          <h3>扫描日志</h3>
+          <p id="log-status" class="hint" style="margin:4px 0 0"></p>
+        </div>
         <button id="log-close" class="btn btn-ghost" type="button">关闭</button>
       </div>
       <pre id="log-content"></pre>
