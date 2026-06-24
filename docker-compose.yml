@@ -1,197 +1,36 @@
 # =============================================================================
-# AegisFlow (神盾流) — 全容器自动化版 顶层编排
+# AegisFlow (神盾流) — 扫描网关 + 报告看板
 # =============================================================================
-# 对应 TODO.txt Phase 1：宿主机基础环境与目录规划
+# 一次性扫描引擎由 scan-gateway 通过 Docker 套接字按需拉起（--rm 自动销毁）。
 #
-# 控制中心采用官方 OWASP DefectDojo 容器集群（https://github.com/DefectDojo/django-DefectDojo）。
-# 本文件以官方 docker-compose.yml 为蓝本，仅做端口/版本显式化，保持与官方
-# entrypoint 脚本（/entrypoint-*.sh）和环境变量约定完全兼容。
-#
-# 「一次性扫描引擎」由 orchestrator/aegisctl.{sh,bat} 在运行时按需 `docker run`
-# 拉起，执行完毕自动销毁（--rm），因此不在此常驻声明中。
+# 用法：
+#   docker compose up -d --build          启动扫描控制台（8090）
+#   ./deploy.sh                           一键部署（网关 + 扫描镜像）
 # =============================================================================
 
 name: aegisflow
 
-networks:
-  defectdojo:
-    driver: bridge
-
 volumes:
-  defectdojo_data:
-  defectdojo_media:
   scan_gateway_data:
 
 services:
-  # ---------------------------------------------------------------------------
-  # 反向代理：官方 nginx 镜像自带配置，通过 DD_UWSGI_HOST/PORT 连接 uwsgi
-  # ---------------------------------------------------------------------------
-  nginx:
-    image: defectdojo/defectdojo-nginx:${NGINX_VERSION:-latest}
-    restart: unless-stopped
-    depends_on:
-      - uwsgi
-    environment:
-      DD_UWSGI_HOST: "${DD_UWSGI_HOST:-uwsgi}"
-      DD_UWSGI_PORT: "${DD_UWSGI_PORT:-3031}"
-    ports:
-      - target: 8080
-        published: "${DD_PORT:-8080}"
-        protocol: tcp
-        mode: host
-      - target: 8443
-        published: "${DD_TLS_PORT:-8443}"
-        protocol: tcp
-        mode: host
-    networks:
-      - defectdojo
-
-  # ---------------------------------------------------------------------------
-  # 主应用 (Django + uWSGI)：等待 initializer 完成后启动
-  # ---------------------------------------------------------------------------
-  uwsgi:
-    image: defectdojo/defectdojo-django:${DJANGO_VERSION:-latest}
-    restart: unless-stopped
-    depends_on:
-      postgres:
-        condition: service_started
-      valkey:
-        condition: service_started
-      initializer:
-        condition: service_completed_successfully
-    entrypoint: ['/wait-for-it.sh', '${DD_DATABASE_HOST:-postgres}:${DD_DATABASE_PORT:-5432}', '-t', '30', '--', '/entrypoint-uwsgi.sh']
-    environment:
-      DD_DEBUG: 'False'
-      DD_DJANGO_METRICS_ENABLED: "${DD_DJANGO_METRICS_ENABLED:-False}"
-      DD_ALLOWED_HOSTS: "${DD_ALLOWED_HOSTS:-*}"
-      DD_DATABASE_URL: ${DD_DATABASE_URL:-postgresql://defectdojo:defectdojo@postgres:5432/defectdojo}
-      DD_CELERY_BROKER_URL: ${DD_CELERY_BROKER_URL:-redis://valkey:6379/0}
-      DD_SECRET_KEY: "${DD_SECRET_KEY:-hhZCp@D28z!n@NED*yB!ROMt+WzsY*iq}"
-      DD_CREDENTIAL_AES_256_KEY: "${DD_CREDENTIAL_AES_256_KEY:-&91a*agLqesc*0DJ+2*bAbsUZfR*4nLw}"
-      DD_DATABASE_READINESS_TIMEOUT: "${DD_DATABASE_READINESS_TIMEOUT:-30}"
-    volumes:
-      - defectdojo_media:${DD_MEDIA_ROOT:-/app/media}
-    networks:
-      - defectdojo
-
-  # ---------------------------------------------------------------------------
-  # Celery Beat：定时任务调度
-  # ---------------------------------------------------------------------------
-  celerybeat:
-    image: defectdojo/defectdojo-django:${DJANGO_VERSION:-latest}
-    restart: unless-stopped
-    depends_on:
-      uwsgi:
-        condition: service_started
-    entrypoint: ['/wait-for-it.sh', '${DD_DATABASE_HOST:-postgres}:${DD_DATABASE_PORT:-5432}', '-t', '30', '--', '/entrypoint-celery-beat.sh']
-    environment:
-      DD_DATABASE_URL: ${DD_DATABASE_URL:-postgresql://defectdojo:defectdojo@postgres:5432/defectdojo}
-      DD_CELERY_BROKER_URL: ${DD_CELERY_BROKER_URL:-redis://valkey:6379/0}
-      DD_SECRET_KEY: "${DD_SECRET_KEY:-hhZCp@D28z!n@NED*yB!ROMt+WzsY*iq}"
-      DD_CREDENTIAL_AES_256_KEY: "${DD_CREDENTIAL_AES_256_KEY:-&91a*agLqesc*0DJ+2*bAbsUZfR*4nLw}"
-      DD_DATABASE_READINESS_TIMEOUT: "${DD_DATABASE_READINESS_TIMEOUT:-30}"
-    networks:
-      - defectdojo
-
-  # ---------------------------------------------------------------------------
-  # Celery Worker：报告解析、去重、导入等异步任务
-  # ---------------------------------------------------------------------------
-  celeryworker:
-    image: defectdojo/defectdojo-django:${DJANGO_VERSION:-latest}
-    restart: unless-stopped
-    depends_on:
-      uwsgi:
-        condition: service_started
-    entrypoint: ['/wait-for-it.sh', '${DD_DATABASE_HOST:-postgres}:${DD_DATABASE_PORT:-5432}', '-t', '30', '--', '/entrypoint-celery-worker.sh']
-    environment:
-      DD_DATABASE_URL: ${DD_DATABASE_URL:-postgresql://defectdojo:defectdojo@postgres:5432/defectdojo}
-      DD_CELERY_BROKER_URL: ${DD_CELERY_BROKER_URL:-redis://valkey:6379/0}
-      DD_SECRET_KEY: "${DD_SECRET_KEY:-hhZCp@D28z!n@NED*yB!ROMt+WzsY*iq}"
-      DD_CREDENTIAL_AES_256_KEY: "${DD_CREDENTIAL_AES_256_KEY:-&91a*agLqesc*0DJ+2*bAbsUZfR*4nLw}"
-      DD_DATABASE_READINESS_TIMEOUT: "${DD_DATABASE_READINESS_TIMEOUT:-30}"
-    volumes:
-      - defectdojo_media:${DD_MEDIA_ROOT:-/app/media}
-    networks:
-      - defectdojo
-
-  # ---------------------------------------------------------------------------
-  # 初始化器：首次引导建表 + 注入管理员账号，完成后退出（exit 0）
-  # ---------------------------------------------------------------------------
-  initializer:
-    image: defectdojo/defectdojo-django:${DJANGO_VERSION:-latest}
-    depends_on:
-      postgres:
-        condition: service_started
-    entrypoint: ['/wait-for-it.sh', '${DD_DATABASE_HOST:-postgres}:${DD_DATABASE_PORT:-5432}', '--', '/entrypoint-initializer.sh']
-    environment:
-      DD_DATABASE_URL: ${DD_DATABASE_URL:-postgresql://defectdojo:defectdojo@postgres:5432/defectdojo}
-      DD_ADMIN_USER: "${DD_ADMIN_USER:-admin}"
-      DD_ADMIN_PASSWORD: "${DD_ADMIN_PASSWORD:-admin}"
-      DD_ADMIN_MAIL: "${DD_ADMIN_MAIL:-admin@defectdojo.local}"
-      DD_ADMIN_FIRST_NAME: "${DD_ADMIN_FIRST_NAME:-Admin}"
-      DD_ADMIN_LAST_NAME: "${DD_ADMIN_LAST_NAME:-User}"
-      DD_INITIALIZE: "${DD_INITIALIZE:-true}"
-      DD_SECRET_KEY: "${DD_SECRET_KEY:-hhZCp@D28z!n@NED*yB!ROMt+WzsY*iq}"
-      DD_CREDENTIAL_AES_256_KEY: "${DD_CREDENTIAL_AES_256_KEY:-&91a*agLqesc*0DJ+2*bAbsUZfR*4nLw}"
-      DD_DATABASE_READINESS_TIMEOUT: "${DD_DATABASE_READINESS_TIMEOUT:-30}"
-    restart: "no"
-    networks:
-      - defectdojo
-
-  # ---------------------------------------------------------------------------
-  # 持久化数据库：PostgreSQL
-  # ---------------------------------------------------------------------------
-  postgres:
-    image: postgres:${DD_POSTGRES_VERSION:-18.4-alpine}
-    restart: unless-stopped
-    environment:
-      POSTGRES_DB: ${DD_DATABASE_NAME:-defectdojo}
-      POSTGRES_USER: ${DD_DATABASE_USER:-defectdojo}
-      POSTGRES_PASSWORD: ${DD_DATABASE_PASSWORD:-defectdojo}
-      # PostgreSQL 18+ 的镜像改用 pg_ctlcluster 目录约定，数据放在
-      # /var/lib/postgresql/<major>/docker/。挂载点必须是 /var/lib/postgresql
-      # （而非旧版的 /var/lib/postgresql/data），否则容器会拒绝启动。
-    volumes:
-      - defectdojo_data:/var/lib/postgresql
-    networks:
-      - defectdojo
-
-  # ---------------------------------------------------------------------------
-  # 缓存 / Celery Broker：Valkey（官方自 DefectDojo 2.40+ 起默认使用）
-  # ---------------------------------------------------------------------------
-  valkey:
-    image: valkey/valkey:${DD_VALKEY_VERSION:-7.2-alpine}
-    restart: unless-stopped
-    networks:
-      - defectdojo
-
-  # ---------------------------------------------------------------------------
-  # 扫描网关：Web 控制台 + API，通过宿主机 Docker 套接字拉起一次性扫描容器
-  # ---------------------------------------------------------------------------
   scan-gateway:
     build: ./scan-gateway
     image: aegisflow/scan-gateway:${SCAN_GATEWAY_VERSION:-latest}
     restart: unless-stopped
-    depends_on:
-      - nginx
     ports:
       - target: 8090
         published: "${AEGIS_SCAN_PORT:-8090}"
         protocol: tcp
         mode: host
     environment:
-      AEGIS_DD_URL: ${AEGIS_DD_URL:-http://host.docker.internal:8080}
-      AEGIS_DD_TOKEN: ${AEGIS_DD_TOKEN:-}
       AEGIS_PRODUCT_NAME: ${AEGIS_PRODUCT_NAME:-AegisFlow-Default-Product}
-      AEGIS_PRODUCT_TYPE_NAME: ${AEGIS_PRODUCT_TYPE_NAME:-Research and Development}
       AEGIS_SCAN_API_KEY: ${AEGIS_SCAN_API_KEY:-}
       AEGIS_IMAGE_NAME: ${AEGIS_IMAGE_NAME:-aegisflow/scanner-engine}
       AEGIS_IMAGE_TAG: ${AEGIS_IMAGE_TAG:-latest}
-      AEGIS_DD_PORT: ${DD_PORT:-8080}
+      REPORTS_DIR: ${REPORTS_DIR:-/reports}
       SCANS_DB: /data/scans.json
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - ./reports:/reports
       - scan_gateway_data:/data
-    networks:
-      - defectdojo

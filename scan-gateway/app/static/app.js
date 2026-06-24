@@ -13,17 +13,25 @@ const els = {
   refreshBtn: document.getElementById("refresh-btn"),
   productNameMeta: document.getElementById("product-name"),
   imageName: document.getElementById("image-name"),
-  ddLink: document.getElementById("dd-link"),
   logDialog: document.getElementById("log-dialog"),
   logContent: document.getElementById("log-content"),
   logClose: document.getElementById("log-close"),
   logStatus: document.getElementById("log-status"),
+  reportDialog: document.getElementById("report-dialog"),
+  reportFrame: document.getElementById("report-frame"),
+  reportClose: document.getElementById("report-close"),
+  reportStatus: document.getElementById("report-status"),
+  reportOpenTab: document.getElementById("report-open-tab"),
+  reportDownload: document.getElementById("report-download"),
+  reportPrint: document.getElementById("report-print"),
 };
 
 let pollTimer = null;
 let logPollTimer = null;
 let requiresAuth = false;
 let activeLogScanId = null;
+let activeReportScanId = null;
+let activeReportHtml = "";
 let scanStatusById = new Map();
 
 function getApiKey() {
@@ -49,6 +57,24 @@ async function api(path, options = {}) {
     throw err;
   }
   return data;
+}
+
+async function fetchReportHtml(scanId, { download = false } = {}) {
+  const suffix = download ? "?download=1" : "";
+  const res = await fetch(`/api/scans/${scanId}/report/html${suffix}`, {
+    headers: headers(),
+  });
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    const err = new Error(data.detail || `报告加载失败 (${res.status})`);
+    err.status = res.status;
+    throw err;
+  }
+  return res.text();
+}
+
+function canViewReport(status) {
+  return status === "succeeded" || status === "failed";
 }
 
 function showMessage(text, ok = true) {
@@ -121,6 +147,71 @@ async function openLogDialog(scanId) {
   }
 }
 
+function setReportFrameHtml(html) {
+  activeReportHtml = html;
+  els.reportFrame.srcdoc = html;
+}
+
+async function openReportDialog(scanId) {
+  activeReportScanId = scanId;
+  els.reportStatus.textContent = "正在加载报告…";
+  setReportFrameHtml("");
+
+  try {
+    const html = await fetchReportHtml(scanId);
+    setReportFrameHtml(html);
+    els.reportStatus.textContent = `任务 #${scanId}`;
+    els.reportDialog.showModal();
+  } catch (err) {
+    activeReportScanId = null;
+    activeReportHtml = "";
+    if (requiresAuth && err.status === 401) {
+      sessionStorage.removeItem(API_KEY_STORAGE);
+      els.authPanel.classList.remove("hidden");
+    }
+    showMessage(err.message, false);
+  }
+}
+
+function openReportInNewTab() {
+  if (!activeReportHtml) return;
+  const blob = new Blob([activeReportHtml], { type: "text/html;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const tab = window.open(url, "_blank", "noopener");
+  if (!tab) {
+    showMessage("无法打开新标签，请允许弹出窗口。", false);
+    URL.revokeObjectURL(url);
+    return;
+  }
+  tab.addEventListener("load", () => URL.revokeObjectURL(url), { once: true });
+}
+
+async function downloadReportHtml() {
+  if (!activeReportScanId) return;
+  try {
+    const html = await fetchReportHtml(activeReportScanId, { download: true });
+    const blob = new Blob([html], { type: "text/html;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `aegisflow-report-${activeReportScanId}.html`;
+    link.click();
+    URL.revokeObjectURL(url);
+  } catch (err) {
+    showMessage(err.message, false);
+  }
+}
+
+function printReport() {
+  const frameWindow = els.reportFrame.contentWindow;
+  if (!frameWindow) {
+    showMessage("报告尚未加载完成。", false);
+    return;
+  }
+  frameWindow.focus();
+  frameWindow.print();
+}
+
 function renderScans(scans) {
   scanStatusById = new Map(scans.map((s) => [String(s.id), s.status]));
 
@@ -143,6 +234,11 @@ function renderScans(scans) {
         ${scan.error ? `<p class="scan-targets scan-error">${scan.error}</p>` : ""}
         <div class="scan-actions">
           <button class="btn btn-ghost btn-small" data-log="${scan.id}" type="button">${scan.status === "running" ? "查看实时日志" : "查看日志"}</button>
+          ${
+            canViewReport(scan.status)
+              ? `<button class="btn btn-report btn-small" data-report="${scan.id}" type="button">查看报告</button>`
+              : ""
+          }
         </div>
       </article>`
     )
@@ -150,6 +246,10 @@ function renderScans(scans) {
 
   els.scanList.querySelectorAll("[data-log]").forEach((btn) => {
     btn.addEventListener("click", () => openLogDialog(btn.getAttribute("data-log")));
+  });
+
+  els.scanList.querySelectorAll("[data-report]").forEach((btn) => {
+    btn.addEventListener("click", () => openReportDialog(btn.getAttribute("data-report")));
   });
 }
 
@@ -182,7 +282,6 @@ async function bootstrap() {
   els.productNameMeta.textContent = config.product_name;
   els.productName.value = config.product_name;
   els.imageName.textContent = config.image;
-  els.ddLink.href = config.dd_url;
 
   const savedKey = getApiKey();
   if (requiresAuth && !savedKey) {
@@ -246,6 +345,19 @@ els.logClose.addEventListener("click", () => {
   els.logDialog.close();
 });
 els.logDialog.addEventListener("close", stopLogPolling);
+
+els.reportClose.addEventListener("click", () => {
+  els.reportDialog.close();
+});
+els.reportDialog.addEventListener("close", () => {
+  activeReportScanId = null;
+  activeReportHtml = "";
+  els.reportFrame.srcdoc = "";
+  els.reportStatus.textContent = "";
+});
+els.reportOpenTab.addEventListener("click", openReportInNewTab);
+els.reportDownload.addEventListener("click", downloadReportHtml);
+els.reportPrint.addEventListener("click", printReport);
 
 bootstrap().catch((err) => {
   showMessage(`初始化失败: ${err.message}`, false);

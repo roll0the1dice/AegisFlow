@@ -1,0 +1,9 @@
+AegisFlow 扫描摘要
+==================
+扫描任务 ID  : abc123def456
+运行目录     : /output/run_abc123def456_20260624_150817
+扫描目标     : 192.168.3.2
+开始时间     : 2026-06-24 15:08:17
+控制中心     : <未配置>
+Nmap 报告    : nmap_result.xml 
+Nuclei 报告  : nuclei_result.jsonl 

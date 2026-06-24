@@ -39,7 +39,7 @@ run_nuclei_on() {
 
     log_step "[2b/3] 原理扫描 (Nuclei) ▸ target=${target} severity=${AEGIS_NU_SEVERITY}"
 
-    # -jsonl         JSON Lines 输出（控制中心 DefectDojo 原生支持）
+    # -jsonl         JSON Lines 输出
     # -severity      严重程度过滤（默认 low 及以上）
     # -rate-limit    限速，避免对生产资产造成压力
     # -bulk-size     并发模板数

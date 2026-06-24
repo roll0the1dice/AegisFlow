@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE nmaprun>
+<nmaprun scanner="nmap" args="nmap -sV" start="1719245297" version="7.95" xmloutputversion="1.05">
+  <host starttime="1719245297" endtime="1719245310">
+    <status state="up" reason="echo-reply"/>
+    <address addr="192.168.3.2" addrtype="ipv4"/>
+    <hostnames>
+      <hostname name="scanme.local" type="PTR"/>
+    </hostnames>
+    <ports>
+      <port protocol="tcp" portid="22">
+        <state state="open" reason="syn-ack"/>
+        <service name="ssh" product="OpenSSH" version="8.9" cpe="cpe:/a:openbsd:openssh:8.9"/>
+      </port>
+      <port protocol="tcp" portid="8080">
+        <state state="open" reason="syn-ack"/>
+        <service name="http" product="nginx" cpe="cpe:/a:igor_sysoev:nginx"/>
+      </port>
+      <port protocol="tcp" portid="9999">
+        <state state="closed" reason="reset"/>
+        <service name="unknown"/>
+      </port>
+    </ports>
+  </host>
+</nmaprun>

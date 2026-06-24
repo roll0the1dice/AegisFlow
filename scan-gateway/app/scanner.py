@@ -229,15 +229,11 @@ class ScanRunner:
         container_name = f"aegisflow-scan-{scan_id}"
 
         env = {
-            "AEGIS_DD_URL": os.environ.get("AEGIS_DD_URL", ""),
-            "AEGIS_DD_TOKEN": os.environ.get("AEGIS_DD_TOKEN", ""),
+            "AEGIS_SCAN_ID": scan_id,
             "AEGIS_PRODUCT_NAME": (
                 product_name.strip()
                 if product_name and product_name.strip()
                 else os.environ.get("AEGIS_PRODUCT_NAME", "AegisFlow-Default-Product")
-            ),
-            "AEGIS_PRODUCT_TYPE_NAME": os.environ.get(
-                "AEGIS_PRODUCT_TYPE_NAME", "Research and Development"
             ),
             "AEGIS_NM_TIMEOUT": os.environ.get("AEGIS_NM_TIMEOUT", "900"),
             "AEGIS_NU_SEVERITY": os.environ.get(

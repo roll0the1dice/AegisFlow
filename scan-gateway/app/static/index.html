@@ -13,12 +13,9 @@
         <span class="logo">🛡</span>
         <div>
           <h1>AegisFlow 扫描控制台</h1>
-          <p class="subtitle">在浏览器中一键发起 Nmap + Nuclei 扫描，结果自动上送漏洞看板</p>
+          <p class="subtitle">在浏览器中一键发起 Nmap + Nuclei 扫描，查看中文结构化报告</p>
         </div>
       </div>
-      <nav class="header-actions">
-        <a id="dd-link" class="btn btn-ghost" href="#" target="_blank" rel="noopener">漏洞看板 →</a>
-      </nav>
     </header>
 
     <section id="auth-panel" class="card hidden">
@@ -37,7 +34,7 @@
         <form id="scan-form">
           <label for="targets">扫描目标</label>
           <textarea id="targets" rows="5" placeholder="192.168.1.10&#10;10.0.0.0/24&#10;scanme.nmap.org" required></textarea>
-          <label for="product-name-input">产品归类（控制中心）</label>
+          <label for="product-name-input">产品归类（报告）</label>
           <input id="product-name-input" type="text" placeholder="AegisFlow-Default-Product" />
           <div class="meta">
             <span>默认产品：<strong id="product-name">—</strong></span>
@@ -68,6 +65,23 @@
         <button id="log-close" class="btn btn-ghost" type="button">关闭</button>
       </div>
       <pre id="log-content"></pre>
+    </dialog>
+
+    <dialog id="report-dialog">
+      <div class="dialog-head">
+        <div>
+          <h3>扫描报告</h3>
+          <p id="report-status" class="hint" style="margin:4px 0 0"></p>
+        </div>
+        <div class="dialog-actions">
+          <button id="report-open-tab" class="btn btn-ghost btn-small" type="button">新标签打开</button>
+          <button id="report-download" class="btn btn-ghost btn-small" type="button">导出 HTML</button>
+          <button id="report-print" class="btn btn-ghost btn-small" type="button">打印 / PDF</button>
+          <button id="report-close" class="btn btn-ghost btn-small" type="button">关闭</button>
+        </div>
+      </div>
+      <p class="report-print-hint">提示：点击「打印 / PDF」或使用浏览器打印（Ctrl+P / ⌘+P）可导出 PDF。</p>
+      <iframe id="report-frame" class="report-frame" title="扫描报告"></iframe>
     </dialog>
   </div>
   <script src="/static/app.js"></script>

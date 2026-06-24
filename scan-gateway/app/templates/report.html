@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AegisFlow 安全评估报告 — {{ report.meta.scan_id or report.meta.run_dir }}</title>
+  <style>
+    :root {
+      --text: #1a1a2e;
+      --muted: #5c6370;
+      --border: #d8dee9;
+      --bg: #ffffff;
+      --surface: #f8f9fb;
+      --critical: #dc2626;
+      --high: #ea580c;
+      --medium: #ca8a04;
+      --low: #2563eb;
+      --info: #6b7280;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      color: var(--text);
+      background: var(--bg);
+      line-height: 1.55;
+      font-size: 14px;
+    }
+    .page {
+      max-width: 980px;
+      margin: 0 auto;
+      padding: 32px 40px 48px;
+    }
+    .cover {
+      text-align: center;
+      padding: 48px 0 40px;
+      border-bottom: 2px solid var(--border);
+      margin-bottom: 32px;
+    }
+    .cover h1 {
+      font-size: 1.85rem;
+      margin: 0 0 8px;
+      letter-spacing: 0.04em;
+    }
+    .cover .subtitle {
+      color: var(--muted);
+      margin: 0 0 32px;
+      font-size: 0.95rem;
+    }
+    .meta-grid {
+      display: grid;
+      grid-template-columns: 140px 1fr;
+      gap: 8px 16px;
+      max-width: 520px;
+      margin: 0 auto;
+      text-align: left;
+    }
+    .meta-grid dt { color: var(--muted); font-weight: 600; }
+    .meta-grid dd { margin: 0; }
+    section {
+      margin-bottom: 36px;
+      page-break-inside: avoid;
+    }
+    section h2 {
+      font-size: 1.15rem;
+      margin: 0 0 14px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--border);
+    }
+    .summary-text {
+      margin: 0 0 16px;
+      color: var(--text);
+    }
+    .bar-chart { margin: 16px 0; }
+    .bar-row {
+      display: grid;
+      grid-template-columns: 72px 1fr 48px;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 8px;
+      font-size: 13px;
+    }
+    .bar-track {
+      height: 18px;
+      background: var(--surface);
+      border-radius: 4px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+    }
+    .bar-fill {
+      height: 100%;
+      border-radius: 3px;
+      min-width: 2px;
+    }
+    .bar-fill.sev-critical { background: var(--critical); }
+    .bar-fill.sev-high { background: var(--high); }
+    .bar-fill.sev-medium { background: var(--medium); }
+    .bar-fill.sev-low { background: var(--low); }
+    .bar-fill.sev-info { background: var(--info); }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+    th, td {
+      border: 1px solid var(--border);
+      padding: 8px 10px;
+      text-align: left;
+      vertical-align: top;
+    }
+    th {
+      background: var(--surface);
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    tr:nth-child(even) td { background: #fafbfc; }
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 4px;
+      font-size: 12px;
+      font-weight: 600;
+      color: #fff;
+      white-space: nowrap;
+    }
+    .badge-critical { background: var(--critical); }
+    .badge-high { background: var(--high); }
+    .badge-medium { background: var(--medium); }
+    .badge-low { background: var(--low); }
+    .badge-info { background: var(--info); }
+    .appendix {
+      color: var(--muted);
+      font-size: 12px;
+    }
+    .print-hint {
+      margin: 24px 0 0;
+      padding: 12px 16px;
+      background: #eff6ff;
+      border: 1px solid #bfdbfe;
+      border-radius: 8px;
+      font-size: 13px;
+      color: #1e40af;
+    }
+    @media print {
+      .print-hint, .no-print { display: none !important; }
+      .page { padding: 16px 20px; max-width: none; }
+      section { page-break-inside: auto; }
+      table { page-break-inside: auto; }
+      tr { page-break-inside: avoid; }
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <header class="cover">
+      <h1>AegisFlow 安全评估报告</h1>
+      <p class="subtitle">结构类似绿盟 RSAS 阅读习惯 · 非官方 RSAS 格式</p>
+      <dl class="meta-grid">
+        <dt>任务名称</dt>
+        <dd>{{ report.meta.scan_id or '—' }}</dd>
+        <dt>产品归类</dt>
+        <dd>{{ report.meta.product_name or '—' }}</dd>
+        <dt>扫描目标</dt>
+        <dd>{{ report.meta.targets | join('、') if report.meta.targets else '—' }}</dd>
+        <dt>扫描开始</dt>
+        <dd>{{ report.meta.started_at or '—' }}</dd>
+        <dt>扫描结束</dt>
+        <dd>{{ report.meta.finished_at or '—' }}</dd>
+        <dt>报告生成</dt>
+        <dd>{{ report.meta.generated_at or '—' }}</dd>
+      </dl>
+    </header>
+
+    <section id="overview">
+      <h2>1. 综述</h2>
+      {% set v = report.summary.vulnerabilities %}
+      {% set hosts_total = report.summary.hosts_total %}
+      {% set hosts_up = report.summary.hosts_up %}
+      {% set total = v.total %}
+      {% set high_risk = v.critical + v.high %}
+      <p class="summary-text">
+        共扫描 <strong>{{ hosts_total }}</strong> 台主机（存活 {{ hosts_up }} 台），
+        发现漏洞/风险项 <strong>{{ total }}</strong> 条，
+        其中严重 {{ v.critical }}、高危 {{ v.high }}、中危 {{ v.medium }}、低危 {{ v.low }}、信息 {{ v.info }}。
+        {% if high_risk > 0 %}
+        建议优先处置严重/高危项 {{ high_risk }} 条。
+        {% else %}
+        未发现严重或高危漏洞。
+        {% endif %}
+      </p>
+      {% set max_count = [v.critical, v.high, v.medium, v.low, v.info, 1] | max %}
+      <div class="bar-chart">
+        {% for sev, label in severity_rows %}
+        {% set count = v[sev] %}
+        <div class="bar-row">
+          <span>{{ label }}</span>
+          <div class="bar-track">
+            <div class="bar-fill sev-{{ sev }}" style="width: {{ (count / max_count * 100) | round(1) }}%"></div>
+          </div>
+          <span>{{ count }}</span>
+        </div>
+        {% endfor %}
+      </div>
+    </section>
+
+    <section id="hosts">
+      <h2>2. 主机风险汇总</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>序号</th>
+            <th>主机</th>
+            <th>状态</th>
+            <th>开放端口数</th>
+            <th>漏洞数</th>
+            <th>最高等级</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for host in report.hosts %}
+          <tr>
+            <td>{{ loop.index }}</td>
+            <td>
+              {{ host.address }}
+              {% if host.hostname %}<br><small>{{ host.hostname }}</small>{% endif %}
+            </td>
+            <td>{{ host.state }}</td>
+            <td>{{ host.ports_open }}</td>
+            <td>{{ host.vuln_count | default(0) }}</td>
+            <td><span class="badge badge-{{ host.max_severity }}">{{ severity_labels[host.max_severity] }}</span></td>
+          </tr>
+          {% else %}
+          <tr><td colspan="6">暂无主机数据</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </section>
+
+    <section id="findings">
+      <h2>3. 漏洞详情</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>序号</th>
+            <th>主机</th>
+            <th>漏洞名称</th>
+            <th>等级</th>
+            <th>位置</th>
+            <th>CVE</th>
+            <th>描述</th>
+            <th>修复建议</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for item in sorted_findings %}
+          <tr>
+            <td>{{ loop.index }}</td>
+            <td>{{ item.host or '—' }}</td>
+            <td>{{ item.title }}</td>
+            <td><span class="badge badge-{{ item.severity }}">{{ severity_labels[item.severity] }}</span></td>
+            <td>
+              {% if item.url %}{{ item.url }}
+              {% elif item.port %}{{ item.host }}:{{ item.port }}
+              {% else %}—{% endif %}
+            </td>
+            <td>{{ item.cve | join(', ') if item.cve else '—' }}</td>
+            <td>{{ item.description or '—' }}</td>
+            <td>{{ item.remediation or '—' }}</td>
+          </tr>
+          {% else %}
+          <tr><td colspan="8">暂无漏洞记录</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </section>
+
+    <section id="ports">
+      <h2>4. 端口与服务</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>主机</th>
+            <th>端口</th>
+            <th>协议</th>
+            <th>状态</th>
+            <th>服务</th>
+            <th>产品</th>
+            <th>版本</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for port in report.ports %}
+          <tr>
+            <td>{{ port.host }}</td>
+            <td>{{ port.port }}</td>
+            <td>{{ port.protocol }}</td>
+            <td>{{ port.state }}</td>
+            <td>{{ port.service or '—' }}</td>
+            <td>{{ port.product or '—' }}</td>
+            <td>{{ port.version or '—' }}</td>
+          </tr>
+          {% else %}
+          <tr><td colspan="7">暂无开放端口</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </section>
+
+    <section id="appendix" class="appendix">
+      <h2>5. 附录</h2>
+      <p>
+        扫描工具：
+        Nmap {{ report.meta.tools.nmap if report.meta.tools and report.meta.tools.nmap else '—' }}；
+        Nuclei {{ report.meta.tools.nuclei if report.meta.tools and report.meta.tools.nuclei else '—' }}。
+      </p>
+      <p>运行目录：{{ report.meta.run_dir }}</p>
+      <p>
+        免责声明：本报告仅供经授权的安全评估使用。未经授权的扫描可能违反法律法规，
+        使用者须自行承担相关责任。
+      </p>
+    </section>
+
+    <p class="print-hint no-print">
+      提示：使用浏览器「打印」功能（Ctrl+P / ⌘+P）可将本页导出为 PDF。
+    </p>
+  </div>
+</body>
+</html>

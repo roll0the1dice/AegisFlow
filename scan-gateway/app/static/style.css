@@ -240,9 +240,47 @@ dialog::backdrop {
 .dialog-head {
   display: flex;
   justify-content: space-between;
-  align-items: center;
+  align-items: flex-start;
+  gap: 12px;
   padding: 16px 18px;
   border-bottom: 1px solid var(--border);
+}
+
+.dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+.btn-report {
+  background: rgba(59, 130, 246, 0.18);
+  color: #93c5fd;
+  border: 1px solid rgba(59, 130, 246, 0.35);
+}
+
+.btn-report:hover {
+  background: rgba(59, 130, 246, 0.28);
+}
+
+.report-print-hint {
+  margin: 0;
+  padding: 10px 18px;
+  font-size: 0.85rem;
+  color: #93c5fd;
+  background: rgba(59, 130, 246, 0.1);
+  border-bottom: 1px solid var(--border);
+}
+
+.report-frame {
+  width: 100%;
+  height: min(68vh, 720px);
+  border: none;
+  background: #fff;
+}
+
+#report-dialog {
+  width: min(1040px, 96vw);
 }
 
 #log-content {

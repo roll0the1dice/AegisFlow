@@ -58,9 +58,7 @@ log_step()  { _log STEP  "$@"; }
 # -----------------------------------------------------------------------------
 # 全局变量（供各阶段脚本读取）：
 #   AEGIS_TARGETS        — 待扫描目标（空格分隔，可多目标）
-#   AEGIS_DD_URL         — 控制中心地址
-#   AEGIS_DD_TOKEN       — 上送用的身份密钥
-#   AEGIS_PRODUCT_NAME   — 控制中心内自动归类的产品名
+#   AEGIS_PRODUCT_NAME   — 报告中的产品归类名
 #   AEGIS_NM_TIMEOUT     — Nmap 单主机超时（秒）
 #   AEGIS_NU_SEVERITY    — Nuclei 严重程度过滤（critical,high,medium,low,info）
 parse_args() {
@@ -80,19 +78,16 @@ parse_args() {
 AegisFlow Scanner Engine
 
 Usage: docker run --rm \\
-  -e AEGIS_DD_URL=http://host.docker.internal:8080 \\
-  -e AEGIS_DD_TOKEN=<api-key> \\
   -e AEGIS_PRODUCT_NAME=<product-name> \\
   -v "\$(pwd)/reports:/output" \\
   aegisflow/scanner-engine \\
   --target 192.168.1.0/24 --target example.com
 
 Environment variables:
-  AEGIS_DD_URL         Control-center base URL       (required if token set)
-  AEGIS_DD_TOKEN       API token for upload          (optional)
-  AEGIS_PRODUCT_NAME   Product grouping in dashboard (optional)
-  AEGIS_NM_TIMEOUT     Per-host Nmap timeout (s)     (default: 900)
-  AEGIS_NU_SEVERITY    Nuclei severity filter        (default: low,medium,high,critical)
+  AEGIS_SCAN_ID        Scan task id from scan-gateway (optional)
+  AEGIS_PRODUCT_NAME   Product name in reports               (optional)
+  AEGIS_NM_TIMEOUT     Per-host Nmap timeout (s)             (default: 900)
+  AEGIS_NU_SEVERITY    Nuclei severity filter                (default: low,medium,high,critical)
 EOF
                 exit 0
                 ;;
@@ -114,16 +109,22 @@ EOF
     # 默认值
     : "${AEGIS_NM_TIMEOUT:=900}"
     : "${AEGIS_NU_SEVERITY:=low,medium,high,critical}"
+    : "${AEGIS_SCAN_ID:=}"
     export AEGIS_TARGETS AEGIS_NM_TIMEOUT AEGIS_NU_SEVERITY
-    export AEGIS_DD_URL AEGIS_DD_TOKEN AEGIS_PRODUCT_NAME
+    export AEGIS_PRODUCT_NAME AEGIS_SCAN_ID
 }
 
 # -----------------------------------------------------------------------------
 # 生成带时间戳的运行 ID，用于本次扫描所有产物归档目录
 # -----------------------------------------------------------------------------
 init_run_dir() {
-    local run_id
-    run_id="run_$(date '+%Y%m%d_%H%M%S')_$(openssl rand -hex 3)"
+    local run_id ts
+    ts="$(date '+%Y%m%d_%H%M%S')"
+    if [[ -n "${AEGIS_SCAN_ID:-}" ]]; then
+        run_id="run_${AEGIS_SCAN_ID}_${ts}"
+    else
+        run_id="run_${ts}_$(openssl rand -hex 3)"
+    fi
     export AEGIS_RUN_DIR="${AEGIS_OUTPUT_DIR}/${run_id}"
     if ! mkdir -p "$AEGIS_RUN_DIR" 2>/dev/null; then
         log_error "无法创建运行目录 $AEGIS_RUN_DIR（数据卷未挂载或只读）。"
