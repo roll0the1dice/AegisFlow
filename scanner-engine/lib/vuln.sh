@@ -10,7 +10,8 @@
 #   nuclei_result.jsonl  — Nuclei JSON Lines 报告（每行一个漏洞事件）
 # =============================================================================
 
-source "$(dirname "$0")/common.sh"
+# shellcheck source=common.sh
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/common.sh"
 
 # -----------------------------------------------------------------------------
 # 1) 更新社区模板（对应 Phase 3.2 第 2 步「下载并更新最新的社区漏洞模板」）

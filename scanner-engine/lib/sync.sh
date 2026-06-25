@@ -6,7 +6,8 @@
 # 结构化中文报告由 scan-gateway (8090) 解析并展示。
 # =============================================================================
 
-source "$(dirname "$0")/common.sh"
+# shellcheck source=common.sh
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/common.sh"
 
 stage_sync() {
     log_step "========== 阶段 3/3：报告归档 =========="

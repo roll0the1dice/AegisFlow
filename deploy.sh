@@ -91,7 +91,7 @@ ensure_secret AEGIS_SCAN_API_KEY
 [[ -n "$(env_get AEGIS_ALPINE_MIRROR)" ]] || env_set AEGIS_ALPINE_MIRROR 1
 say ".env 就绪（扫描控制台端口: $(env_get AEGIS_SCAN_PORT)）"
 
-step "第 2 步：启动 scan-gateway"
+step "第 2 步：构建并启动 scan-gateway（含 React 前端，Docker 内使用国内镜像）"
 docker compose -f "$COMPOSE_FILE" up -d --build scan-gateway
 say "scan-gateway 已启动"
 

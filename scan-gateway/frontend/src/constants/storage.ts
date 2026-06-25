@@ -1,0 +1,14 @@
+export const API_KEY_STORAGE = "aegisflow_scan_api_key";
+export const REPORT_HIDDEN_KEY = "aegisflow_hidden_report_ids";
+export const ALERT_STATUS_KEY = "aegisflow_alert_status";
+export const AUTH_CREDENTIALS_KEY = "aegisflow_auth_credentials";
+export const POLICY_TEMPLATES_KEY = "aegisflow_policy_templates";
+export const REPORT_TEMPLATES_KEY = "aegisflow_report_templates";
+export const PASSWORD_DICTS_KEY = "aegisflow_password_dicts_v2";
+export const CUSTOM_PORTS_KEY = "aegisflow_custom_ports_v2";
+export const PORT_LISTS_KEY = "aegisflow_port_lists";
+export const HARDENING_TOOLS_KEY = "aegisflow_hardening_tools";
+export const SYSTEM_CONFIG_KEY = "aegisflow_system_config";
+export const SYSTEM_SERVICE_KEY = "aegisflow_system_service";
+export const SYSTEM_USERS_KEY = "aegisflow_system_users";
+export const LINKAGE_CONFIG_KEY = "aegisflow_linkage_config";

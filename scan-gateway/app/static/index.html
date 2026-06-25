@@ -1,89 +1,13 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>AegisFlow 扫描控制台</title>
-  <link rel="stylesheet" href="/static/style.css" />
-</head>
-<body>
-  <div class="layout">
-    <header class="header">
-      <div class="brand">
-        <span class="logo">🛡</span>
-        <div>
-          <h1>AegisFlow 扫描控制台</h1>
-          <p class="subtitle">在浏览器中一键发起 Nmap + Nuclei 扫描，查看中文结构化报告</p>
-        </div>
-      </div>
-    </header>
-
-    <section id="auth-panel" class="card hidden">
-      <h2>API 鉴权</h2>
-      <p class="hint">本环境已启用扫描 API Key，请输入 <code>.env</code> 中的 <code>AEGIS_SCAN_API_KEY</code>。</p>
-      <div class="row">
-        <input id="api-key-input" type="password" placeholder="AEGIS_SCAN_API_KEY" autocomplete="off" />
-        <button id="api-key-save" class="btn btn-primary" type="button">保存并继续</button>
-      </div>
-    </section>
-
-    <main class="grid">
-      <section class="card">
-        <h2>发起扫描</h2>
-        <p class="hint">每行一个目标：IP、CIDR 网段或域名。仅扫描已获书面授权的资产。</p>
-        <form id="scan-form">
-          <label for="targets">扫描目标</label>
-          <textarea id="targets" rows="5" placeholder="192.168.1.10&#10;10.0.0.0/24&#10;scanme.nmap.org" required></textarea>
-          <label for="product-name-input">产品归类（报告）</label>
-          <input id="product-name-input" type="text" placeholder="AegisFlow-Default-Product" />
-          <div class="meta">
-            <span>默认产品：<strong id="product-name">—</strong></span>
-            <span>镜像：<code id="image-name">—</code></span>
-          </div>
-          <button class="btn btn-primary" type="submit" id="submit-btn">启动扫描</button>
-        </form>
-        <p id="form-message" class="message hidden"></p>
-      </section>
-
-      <section class="card">
-        <div class="card-head">
-          <h2>扫描任务</h2>
-          <button id="refresh-btn" class="btn btn-ghost" type="button">刷新</button>
-        </div>
-        <div id="scan-list" class="scan-list">
-          <p class="empty">暂无任务，请在左侧提交扫描目标。</p>
-        </div>
-      </section>
-    </main>
-
-    <dialog id="log-dialog">
-      <div class="dialog-head">
-        <div>
-          <h3>扫描日志</h3>
-          <p id="log-status" class="hint" style="margin:4px 0 0"></p>
-        </div>
-        <button id="log-close" class="btn btn-ghost" type="button">关闭</button>
-      </div>
-      <pre id="log-content"></pre>
-    </dialog>
-
-    <dialog id="report-dialog">
-      <div class="dialog-head">
-        <div>
-          <h3>扫描报告</h3>
-          <p id="report-status" class="hint" style="margin:4px 0 0"></p>
-        </div>
-        <div class="dialog-actions">
-          <button id="report-open-tab" class="btn btn-ghost btn-small" type="button">新标签打开</button>
-          <button id="report-download" class="btn btn-ghost btn-small" type="button">导出 HTML</button>
-          <button id="report-print" class="btn btn-ghost btn-small" type="button">打印 / PDF</button>
-          <button id="report-close" class="btn btn-ghost btn-small" type="button">关闭</button>
-        </div>
-      </div>
-      <p class="report-print-hint">提示：点击「打印 / PDF」或使用浏览器打印（Ctrl+P / ⌘+P）可导出 PDF。</p>
-      <iframe id="report-frame" class="report-frame" title="扫描报告"></iframe>
-    </dialog>
-  </div>
-  <script src="/static/app.js"></script>
-</body>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>AegisFlow · 安全评估系统</title>
+    <script type="module" crossorigin src="/static/assets/index-D0It8xHU.js"></script>
+    <link rel="stylesheet" crossorigin href="/static/assets/index-045dKqEC.css">
+  </head>
+  <body>
+    <div id="root"></div>
+  </body>
 </html>
